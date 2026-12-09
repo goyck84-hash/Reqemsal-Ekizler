@@ -1,0 +1,1051 @@
+<!DOCTYPE html>
+<html lang="az" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Şəhər Nəbzi — Qlobal Rəqəmsal Əkiz</title>
+
+    <!-- Google Fonts: Inter & Plus Jakarta Sans -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+
+    <!-- Leaflet.js CSS (No API key required) -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        display: ['Plus Jakarta Sans', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            background-color: #060913;
+            color: #f8fafc;
+            font-family: 'Inter', sans-serif;
+            overflow-x: hidden;
+            min-height: 100%;
+        }
+
+        /* Map container with clear height across mobile, tablet, desktop, and Google Sites embed */
+        #map {
+            width: 100%;
+            height: 440px;
+            border-radius: 22px;
+            background: #070c18;
+            z-index: 1;
+        }
+
+        @media (min-width: 768px) {
+            #map {
+                height: 540px;
+            }
+        }
+
+        /* Futuristic dark digital twin styling over standard OpenStreetMap tiles */
+        .leaflet-tile-pane {
+            filter: invert(100%) hue-rotate(180deg) brightness(90%) contrast(96%);
+        }
+
+        .leaflet-control-attribution {
+            background: rgba(6, 9, 19, 0.84) !important;
+            color: #94a3b8 !important;
+            font-size: 10px !important;
+            backdrop-filter: blur(8px);
+        }
+
+        .leaflet-control-attribution a {
+            color: #38bdf8 !important;
+        }
+
+        .leaflet-control-zoom {
+            border: 1px solid rgba(255, 255, 255, 0.14) !important;
+            border-radius: 14px !important;
+            overflow: hidden;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.55) !important;
+        }
+
+        .leaflet-control-zoom a {
+            background: rgba(13, 20, 36, 0.92) !important;
+            color: #f1f5f9 !important;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+        }
+
+        .leaflet-control-zoom a:hover {
+            background: rgba(6, 182, 212, 0.25) !important;
+            color: #ffffff !important;
+        }
+
+        /* Glass card surface */
+        .glass-card {
+            background: rgba(11, 17, 32, 0.88);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 14px 36px -10px rgba(0, 0, 0, 0.7);
+        }
+
+        /* Pulsing zone and reported signal markers */
+        .pulse-marker-wrap {
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+        }
+
+        .pulse-ring {
+            position: absolute;
+            border-radius: 50%;
+            animation: pulseWave var(--pulse-speed, 2.2s) cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+            pointer-events: none;
+        }
+
+        .pulse-core {
+            position: relative;
+            border-radius: 50%;
+            border: 2px solid #ffffff;
+            box-shadow: 0 0 12px var(--glow-color, #22d3ee), 0 0 24px var(--glow-color, #22d3ee);
+            transition: transform 0.2s ease;
+        }
+
+        .pulse-marker-wrap:hover .pulse-core {
+            transform: scale(1.22);
+        }
+
+        @keyframes pulseWave {
+            0% {
+                transform: scale(0.65);
+                opacity: 0.85;
+            }
+            100% {
+                transform: scale(2.7);
+                opacity: 0;
+            }
+        }
+
+        /* High-contrast custom pin for exact clicked or selected point */
+        .selected-pin-wrapper {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            transform: translateY(-10px);
+            pointer-events: none;
+        }
+
+        .selected-pin-badge {
+            background: linear-gradient(135deg, #06b6d4, #10b981);
+            color: #041016;
+            font-weight: 800;
+            font-size: 11px;
+            padding: 2px 9px;
+            border-radius: 999px;
+            white-space: nowrap;
+            box-shadow: 0 6px 18px rgba(16, 185, 129, 0.45);
+            border: 1.5px solid rgba(255, 255, 255, 0.9);
+            margin-bottom: 3px;
+            max-width: 190px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .selected-pin-head {
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            background: radial-gradient(circle at 30% 30%, #ffffff, #38bdf8 55%, #0284c7 100%);
+            border: 3px solid #ffffff;
+            box-shadow: 0 0 0 5px rgba(56, 189, 248, 0.35), 0 8px 20px rgba(0, 0, 0, 0.65);
+        }
+
+        .selected-pin-tail {
+            width: 3px;
+            height: 12px;
+            background: linear-gradient(to bottom, #ffffff, #38bdf8);
+            border-radius: 0 0 4px 4px;
+            box-shadow: 0 4px 10px rgba(56, 189, 248, 0.5);
+        }
+
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between bg-[#060913] text-slate-100">
+
+    <!-- MAIN CONTENT CONTAINER -->
+    <div class="w-full max-w-7xl mx-auto px-3 sm:px-6 pt-4 sm:pt-6 pb-8 space-y-4 sm:space-y-5">
+
+        <!-- HEADER & TIME-OF-DAY SIMULATOR -->
+        <header class="glass-card rounded-3xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+            <div class="flex items-start sm:items-center gap-3.5">
+                <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-cyan-500/25 to-emerald-500/25 border border-cyan-400/40 flex items-center justify-center relative shrink-0">
+                    <span class="absolute w-3 h-3 rounded-full bg-emerald-400 animate-ping opacity-70"></span>
+                    <span class="w-3 h-3 rounded-full bg-emerald-400 relative"></span>
+                </div>
+                <div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <h1 class="font-display text-xl sm:text-2xl font-extrabold tracking-tight text-white">
+                            Şəhər <span class="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-emerald-400">Nəbzi</span>
+                        </h1>
+                        <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+                            Qlobal Rəqəmsal Əkiz
+                        </span>
+                    </div>
+                    <p class="text-xs sm:text-sm text-slate-400 mt-0.5">
+                        Dünyanın istənilən nöqtəsində şəhər və ətraf mühitin görünməyən problemlərini canlı modeldə izlə — xəritəyə kliklə, həqiqi məkan adını və pin göstəricisini gör.
+                    </p>
+                </div>
+            </div>
+
+            <!-- Time of Day Simulator -->
+            <div class="flex flex-wrap items-center justify-between sm:justify-end gap-2">
+                <span class="text-xs font-medium text-slate-400 mr-1">Vaxt rejimi:</span>
+                <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-1 flex items-center gap-1">
+                    <button type="button" data-time="morning" class="time-btn px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-300 hover:text-white transition-all flex items-center gap-1.5">
+                        <span>🌅</span> Səhər
+                    </button>
+                    <button type="button" data-time="rush" class="time-btn active px-3 py-1.5 rounded-xl text-xs font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/40 transition-all flex items-center gap-1.5">
+                        <span>⚡</span> Pik Saat
+                    </button>
+                    <button type="button" data-time="night" class="time-btn px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-300 hover:text-white transition-all flex items-center gap-1.5">
+                        <span>🌙</span> Gecə
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <!-- SIX INVISIBLE PROBLEM LAYERS -->
+        <section aria-label="Problem qatları" class="space-y-2">
+            <div class="flex items-center justify-between px-1">
+                <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Görünməyən Problem Qatları</span>
+                <span class="text-[11px] text-slate-400">Xəritəyə klikləyərək nöqtə seçin</span>
+            </div>
+            <div id="layerBar" class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+                <button type="button" data-layer="overall" class="layer-btn active shrink-0 px-3.5 py-2 rounded-2xl text-xs font-semibold glass-card border-cyan-400/60 bg-cyan-500/20 text-cyan-200 transition-all flex items-center gap-2">
+                    <span class="w-2 h-2 rounded-full bg-cyan-400"></span> Ümumi Nəbz
+                </button>
+                <button type="button" data-layer="noise" class="layer-btn shrink-0 px-3.5 py-2 rounded-2xl text-xs font-semibold glass-card text-slate-300 hover:text-white transition-all flex items-center gap-1.5">
+                    <span>🔊</span> Səs-küy
+                </button>
+                <button type="button" data-layer="air" class="layer-btn shrink-0 px-3.5 py-2 rounded-2xl text-xs font-semibold glass-card text-slate-300 hover:text-white transition-all flex items-center gap-1.5">
+                    <span>🌫️</span> Hava çirklənməsi
+                </button>
+                <button type="button" data-layer="greenery" class="layer-btn shrink-0 px-3.5 py-2 rounded-2xl text-xs font-semibold glass-card text-slate-300 hover:text-white transition-all flex items-center gap-1.5">
+                    <span>🌿</span> Yaşıllıq çatışmazlığı
+                </button>
+                <button type="button" data-layer="pedestrian" class="layer-btn shrink-0 px-3.5 py-2 rounded-2xl text-xs font-semibold glass-card text-slate-300 hover:text-white transition-all flex items-center gap-1.5">
+                    <span>🚶</span> Piyada təhlükəsizliyi
+                </button>
+                <button type="button" data-layer="transit" class="layer-btn shrink-0 px-3.5 py-2 rounded-2xl text-xs font-semibold glass-card text-slate-300 hover:text-white transition-all flex items-center gap-1.5">
+                    <span>🚌</span> İctimai nəqliyyat
+                </button>
+                <button type="button" data-layer="lighting" class="layer-btn shrink-0 px-3.5 py-2 rounded-2xl text-xs font-semibold glass-card text-slate-300 hover:text-white transition-all flex items-center gap-1.5">
+                    <span>💡</span> İşıqlandırılmayan ərazilər
+                </button>
+            </div>
+        </section>
+
+        <!-- QUICK ZONE SELECTOR + ACTIVE PIN READOUT -->
+        <section class="glass-card rounded-3xl p-3.5 sm:p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div class="flex items-center gap-2 overflow-x-auto no-scrollbar" id="quickZonesBar">
+                <!-- Populated dynamically via JS -->
+            </div>
+
+            <!-- Selected Pin Readout -->
+            <div class="flex items-center justify-between md:justify-end gap-3 px-3 py-2 rounded-2xl bg-slate-900/90 border border-cyan-500/30 shrink-0">
+                <div class="flex items-center gap-2 min-w-0">
+                    <span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-cyan-500/20 text-cyan-300 text-xs font-bold shrink-0">📍</span>
+                    <div class="min-w-0">
+                        <div id="activePinTitle" class="text-xs font-bold text-white truncate">28 May (~0.0 km)</div>
+                        <div id="activePinCoords" class="text-[11px] font-mono text-cyan-300 truncate">40.3792° N, 49.8485° E</div>
+                    </div>
+                </div>
+                <button type="button" id="centerOnPinBtn" class="px-2.5 py-1 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/30 text-[11px] font-semibold transition-all shrink-0">
+                    Pinə fokuslan
+                </button>
+            </div>
+        </section>
+
+        <!-- MAIN WORKSPACE: MAP + LIVE ANALYTICS PANEL -->
+        <main class="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-start">
+
+            <!-- LIVE MAP CARD -->
+            <div class="lg:col-span-7 xl:col-span-8 glass-card rounded-3xl p-3 sm:p-4 space-y-3">
+                <div id="map"></div>
+
+                <!-- Color Legend below the map canvas (never overlapping the map) -->
+                <div class="flex flex-wrap items-center justify-between gap-2 px-2 pt-1 text-xs text-slate-400">
+                    <div class="flex flex-wrap items-center gap-3.5">
+                        <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> Normal</span>
+                        <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span> Orta / Diqqət</span>
+                        <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span> Yüksək problem</span>
+                        <span class="flex items-center gap-1.5 text-cyan-300 font-medium"><span class="w-2.5 h-2.5 rounded-full bg-sky-400 ring-2 ring-white/70"></span> Seçilmiş Pin</span>
+                    </div>
+                    <span class="text-[11px] text-slate-400">OpenStreetMap • API açarsız</span>
+                </div>
+            </div>
+
+            <!-- LIVE ANALYTICS PANEL -->
+            <aside id="telemetryPanel" class="lg:col-span-5 xl:col-span-4 glass-card rounded-3xl p-4 sm:p-5 space-y-4">
+                <div class="flex items-start justify-between gap-2">
+                    <div>
+                        <span class="text-[11px] font-bold uppercase tracking-widest text-cyan-400">Seçilmiş Nöqtənin Analizi</span>
+                        <h2 id="panelTitle" class="font-display text-lg sm:text-xl font-extrabold text-white mt-0.5">28 May</h2>
+                        <p id="panelSubtitle" class="text-xs text-slate-400 mt-0.5">Ən yaxın ərazi: 28 May (~0.0 km)</p>
+                        <p id="panelCoords" class="text-[11px] font-mono text-slate-400 mt-0.5">40.3792° N, 49.8485° E</p>
+                    </div>
+                    <div id="panelScoreBadge" class="px-3 py-1.5 rounded-2xl text-xs font-extrabold bg-amber-500/20 text-amber-300 border border-amber-500/40 shrink-0">
+                        58 / 100
+                    </div>
+                </div>
+
+                <!-- 6 Invisible Problem Metrics -->
+                <div id="metricsList" class="space-y-3 pt-1">
+                    <!-- Populated via JS -->
+                </div>
+
+                <!-- Analytical Summary -->
+                <div id="insightBox" class="p-3.5 rounded-2xl bg-slate-900/85 border border-slate-800 text-xs text-slate-300 leading-relaxed">
+                    <!-- Populated via JS -->
+                </div>
+
+                <!-- Inline Status Message -->
+                <div id="inlineStatus" class="hidden p-3 rounded-2xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-200 text-xs font-medium"></div>
+
+                <!-- Report Invisible Problem Button -->
+                <button type="button" id="reportBtn" class="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-cyan-500 to-emerald-500 hover:from-cyan-400 hover:to-emerald-400 text-slate-950 font-extrabold text-xs sm:text-sm shadow-lg shadow-cyan-500/20 transition-all active:scale-[0.99] flex items-center justify-center gap-2">
+                    <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
+                    </svg>
+                    Görünməyən Problem Bildir
+                </button>
+            </aside>
+        </main>
+
+        <!-- REPORT INVISIBLE PROBLEM FORM -->
+        <section id="reportSection" class="hidden glass-card rounded-3xl p-4 sm:p-6 border border-cyan-500/30">
+            <div class="flex items-center justify-between gap-2 mb-4">
+                <div>
+                    <h3 class="font-display text-base sm:text-lg font-extrabold text-white">Yeni Görünməyən Problem Bildir</h3>
+                    <p class="text-xs text-slate-400">
+                        Seçilmiş pin koordinatına siqnal əlavə olunur: <span id="formTargetText" class="text-cyan-300 font-semibold"></span>
+                    </p>
+                </div>
+                <button type="button" id="closeReportFormBtn" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 transition-all">
+                    Bağla
+                </button>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+                <div>
+                    <label for="reportCategory" class="block text-xs font-semibold text-slate-300 mb-1.5">Problem növü</label>
+                    <select id="reportCategory" class="w-full p-2.5 rounded-xl bg-slate-900 border border-slate-700 text-xs sm:text-sm text-white focus:outline-none focus:border-cyan-400">
+                        <option value="noise">🔊 Səs-küy</option>
+                        <option value="air">🌫️ Hava çirklənməsi</option>
+                        <option value="greenery">🌿 Yaşıllıq çatışmazlığı</option>
+                        <option value="pedestrian">🚶 Piyada təhlükəsizliyi</option>
+                        <option value="transit">🚌 İctimai nəqliyyat</option>
+                        <option value="lighting">💡 İşıqlandırılmayan ərazilər</option>
+                    </select>
+                </div>
+                <div class="md:col-span-2">
+                    <label for="reportNote" class="block text-xs font-semibold text-slate-300 mb-1.5">Qısa qeyd</label>
+                    <input id="reportNote" type="text" placeholder="Məsələn: Axşam saatlarında piyada keçidində işıqlandırma zəifdir..." class="w-full p-2.5 rounded-xl bg-slate-900 border border-slate-700 text-xs sm:text-sm text-white focus:outline-none focus:border-cyan-400" />
+                </div>
+            </div>
+
+            <div class="mt-4 flex flex-wrap items-center justify-end gap-2.5">
+                <button type="button" id="submitReportBtn" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-emerald-500 hover:from-cyan-400 hover:to-emerald-400 text-slate-950 font-extrabold text-xs sm:text-sm transition-all">
+                    Siqnalı Xəritədə Canlandır
+                </button>
+            </div>
+        </section>
+
+    </div>
+
+    <!-- FOOTER & EXPLANATORY NOTES IN NORMAL DOCUMENT FLOW AT BOTTOM -->
+    <footer class="w-full border-t border-slate-800/90 bg-[#040711] mt-auto">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-slate-400">
+            <div class="space-y-1.5 max-w-2xl">
+                <p class="text-slate-200 font-semibold">Şəhər Nəbzi — Qlobal Rəqəmsal Əkiz</p>
+                <p class="leading-relaxed">
+                    Bu şəxsi veb-sayt dünyanın istənilən nöqtəsində şəhər və ətraf mühitin görünməyən problemlərini (səs-küy səviyyəsi, hava çirklənməsi, yaşıllıq çatışmazlığı, piyada təhlükəsizliyi, ictimai nəqliyyata əlçatanlıq və işıqlandırılmayan ərazilər) canlı model üzərində izləmək üçün hazırlanıb. Seçilən nöqtə OpenStreetMap Nominatim əks-geokodlaşdırma (keşləmə və vaxt məhdudiyyəti ilə) və qlobal şəhər/ölkə/okean ehtiyat bazası vasitəsilə dəqiq adlandırılır.
+                </p>
+                <p class="leading-relaxed text-slate-400">
+                    <span class="text-cyan-300 font-medium">Google Sites qeydi:</span> Saytı Google Sites-da açmaq üçün <em>Yerləşdir (Embed) → Kodu yerləşdir (Embed code)</em> bölməsinə bu HTML faylının kodunu yapışdıra bilərsiniz; xəritə ödənişli API açarı tələb etmir.
+                </p>
+            </div>
+            <div class="text-left sm:text-right shrink-0 space-y-1">
+                <p class="text-cyan-300 font-medium">Qlobal Rəqəmsal Nəbz Modeli</p>
+                <p class="text-[11px] text-slate-500">Nominatim Geokod + Qlobal Baza • Mobil və Kompüter</p>
+            </div>
+        </div>
+    </footer>
+
+    <!-- Leaflet.js -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+
+    <script>
+        // --- 1. MAP INITIALIZATION (STANDARD OPENSTREETMAP, NO API KEY REQUIRED) ---
+        const map = L.map('map', {
+            center: [40.3792, 49.8485],
+            zoom: 12,
+            minZoom: 2,
+            maxZoom: 19,
+            worldCopyJump: true,
+            zoomControl: true
+        });
+
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '&copy; OpenStreetMap contributors',
+            maxZoom: 19
+        }).addTo(map);
+
+        // --- 2. GLOBAL & AZERBAIJAN REFERENCE PLACES (FALLBACK + QUICK PRESETS) ---
+        const globalPlaces = [
+            // Azerbaijan cities & regions
+            { id: 'baku-28may', name: 'Bakı (28 May)', region: 'Azərbaycan', lat: 40.3792, lng: 49.8485, quick: true, base: { noise: 86, air: 112, greenery: 74, pedestrian: 56, transit: 94, lighting: 19 } },
+            { id: 'baku-yasamal', name: 'Bakı (Yasamal)', region: 'Azərbaycan', lat: 40.3885, lng: 49.8020, quick: false, base: { noise: 72, air: 84, greenery: 68, pedestrian: 58, transit: 78, lighting: 34 } },
+            { id: 'baku-ganclik', name: 'Bakı (Gənclik)', region: 'Azərbaycan', lat: 40.4002, lng: 49.8525, quick: false, base: { noise: 74, air: 82, greenery: 42, pedestrian: 78, transit: 90, lighting: 16 } },
+            { id: 'ganja', name: 'Gəncə', region: 'Azərbaycan', lat: 40.6828, lng: 46.3606, quick: false, base: { noise: 56, air: 48, greenery: 36, pedestrian: 74, transit: 70, lighting: 24 } },
+            { id: 'sumgayit', name: 'Sumqayıt', region: 'Azərbaycan', lat: 40.5897, lng: 49.6686, quick: false, base: { noise: 68, air: 104, greenery: 64, pedestrian: 65, transit: 68, lighting: 32 } },
+            { id: 'mingachevir', name: 'Mingəçevir', region: 'Azərbaycan', lat: 40.7703, lng: 47.0496, quick: false, base: { noise: 48, air: 38, greenery: 30, pedestrian: 78, transit: 66, lighting: 22 } },
+            { id: 'lankaran', name: 'Lənkəran', region: 'Azərbaycan', lat: 38.7543, lng: 48.8506, quick: false, base: { noise: 52, air: 36, greenery: 28, pedestrian: 70, transit: 62, lighting: 29 } },
+            { id: 'shaki', name: 'Şəki', region: 'Azərbaycan', lat: 41.1919, lng: 47.1706, quick: false, base: { noise: 45, air: 32, greenery: 26, pedestrian: 76, transit: 58, lighting: 26 } },
+            { id: 'nakhchivan', name: 'Naxçıvan', region: 'Azərbaycan', lat: 39.2089, lng: 45.4122, quick: false, base: { noise: 46, air: 35, greenery: 38, pedestrian: 80, transit: 64, lighting: 20 } },
+            { id: 'shusha', name: 'Şuşa', region: 'Azərbaycan', lat: 39.7601, lng: 46.7497, quick: false, base: { noise: 38, air: 24, greenery: 18, pedestrian: 82, transit: 52, lighting: 22 } },
+            { id: 'quba', name: 'Quba', region: 'Azərbaycan', lat: 41.3611, lng: 48.5136, quick: false, base: { noise: 44, air: 29, greenery: 24, pedestrian: 72, transit: 55, lighting: 27 } },
+
+            // Major world cities & regions
+            { id: 'istanbul', name: 'İstanbul', region: 'Türkiyə', lat: 41.0082, lng: 28.9784, quick: true, base: { noise: 84, air: 92, greenery: 72, pedestrian: 62, transit: 92, lighting: 18 } },
+            { id: 'london', name: 'London', region: 'Böyük Britaniya', lat: 51.5072, lng: -0.1276, quick: true, base: { noise: 73, air: 58, greenery: 38, pedestrian: 88, transit: 96, lighting: 12 } },
+            { id: 'tokyo', name: 'Tokio', region: 'Yaponiya', lat: 35.6762, lng: 139.6503, quick: true, base: { noise: 69, air: 48, greenery: 46, pedestrian: 94, transit: 99, lighting: 9 } },
+            { id: 'new-york', name: 'Nyu-York', region: 'ABŞ', lat: 40.7128, lng: -74.0060, quick: true, base: { noise: 85, air: 64, greenery: 56, pedestrian: 81, transit: 91, lighting: 14 } },
+            { id: 'paris', name: 'Paris', region: 'Fransa', lat: 48.8566, lng: 2.3522, quick: true, base: { noise: 74, air: 56, greenery: 44, pedestrian: 87, transit: 94, lighting: 11 } },
+            { id: 'dubai', name: 'Dubay', region: 'BƏƏ', lat: 25.2048, lng: 55.2708, quick: false, base: { noise: 67, air: 86, greenery: 78, pedestrian: 54, transit: 72, lighting: 10 } },
+            { id: 'berlin', name: 'Berlin', region: 'Almaniya', lat: 52.5200, lng: 13.4050, quick: false, base: { noise: 66, air: 44, greenery: 32, pedestrian: 89, transit: 92, lighting: 15 } },
+            { id: 'rome', name: 'Roma', region: 'İtaliya', lat: 41.9028, lng: 12.4964, quick: false, base: { noise: 75, air: 68, greenery: 48, pedestrian: 76, transit: 79, lighting: 21 } },
+            { id: 'madrid', name: 'Madrid', region: 'İspaniya', lat: 40.4168, lng: -3.7038, quick: false, base: { noise: 71, air: 52, greenery: 39, pedestrian: 85, transit: 90, lighting: 14 } },
+            { id: 'moscow', name: 'Moskva', region: 'Rusiya', lat: 55.7558, lng: 37.6173, quick: false, base: { noise: 77, air: 66, greenery: 41, pedestrian: 82, transit: 93, lighting: 13 } },
+            { id: 'cairo', name: 'Qahirə', region: 'Misir', lat: 30.0444, lng: 31.2357, quick: false, base: { noise: 89, air: 138, greenery: 84, pedestrian: 46, transit: 74, lighting: 28 } },
+            { id: 'delhi', name: 'Dehli', region: 'Hindistan', lat: 28.6139, lng: 77.2090, quick: false, base: { noise: 87, air: 168, greenery: 75, pedestrian: 48, transit: 81, lighting: 29 } },
+            { id: 'beijing', name: 'Pekin', region: 'Çin', lat: 39.9042, lng: 116.4074, quick: false, base: { noise: 76, air: 108, greenery: 52, pedestrian: 80, transit: 92, lighting: 15 } },
+            { id: 'seoul', name: 'Seul', region: 'Cənubi Koreya', lat: 37.5665, lng: 126.9780, quick: false, base: { noise: 72, air: 69, greenery: 49, pedestrian: 88, transit: 96, lighting: 10 } },
+            { id: 'sydney', name: 'Sidney', region: 'Avstraliya', lat: -33.8688, lng: 151.2093, quick: false, base: { noise: 62, air: 34, greenery: 31, pedestrian: 83, transit: 82, lighting: 16 } },
+            { id: 'toronto', name: 'Toronto', region: 'Kanada', lat: 43.6532, lng: -79.3832, quick: false, base: { noise: 68, air: 42, greenery: 37, pedestrian: 80, transit: 85, lighting: 15 } },
+            { id: 'sao-paulo', name: 'San-Paulu', region: 'Braziliya', lat: -23.5505, lng: -46.6333, quick: false, base: { noise: 83, air: 78, greenery: 66, pedestrian: 60, transit: 79, lighting: 24 } },
+            { id: 'buenos-aires', name: 'Buenos-Ayres', region: 'Argentina', lat: -34.6037, lng: -58.3816, quick: false, base: { noise: 74, air: 54, greenery: 47, pedestrian: 79, transit: 86, lighting: 20 } },
+            { id: 'johannesburg', name: 'Yohannesburq', region: 'CAR', lat: -26.2041, lng: 28.0473, quick: false, base: { noise: 70, air: 74, greenery: 45, pedestrian: 53, transit: 61, lighting: 33 } },
+            { id: 'nairobi', name: 'Nayrobi', region: 'Keniya', lat: -1.2921, lng: 36.8219, quick: false, base: { noise: 69, air: 67, greenery: 48, pedestrian: 52, transit: 63, lighting: 35 } },
+            { id: 'reykjavik', name: 'Reykyavik', region: 'İslandiya', lat: 64.1466, lng: -21.9426, quick: false, base: { noise: 41, air: 18, greenery: 33, pedestrian: 91, transit: 68, lighting: 17 } },
+            { id: 'honolulu', name: 'Honolulu', region: 'Havay / ABŞ', lat: 21.3069, lng: -157.8583, quick: false, base: { noise: 56, air: 26, greenery: 27, pedestrian: 77, transit: 67, lighting: 19 } },
+
+            // Oceans & seas reference points for marine/remote coordinates
+            { id: 'atlantic-north', name: 'Şimali Atlantika Okeanı', region: 'Beynəlxalq sular', lat: 32.0, lng: -38.0, quick: false, base: { noise: 35, air: 18, greenery: 95, pedestrian: 15, transit: 10, lighting: 90 } },
+            { id: 'atlantic-south', name: 'Cənubi Atlantika Okeanı', region: 'Beynəlxalq sular', lat: -22.0, lng: -15.0, quick: false, base: { noise: 35, air: 17, greenery: 95, pedestrian: 15, transit: 10, lighting: 92 } },
+            { id: 'pacific-north', name: 'Şimali Sakit Okean', region: 'Beynəlxalq sular', lat: 26.0, lng: -155.0, quick: false, base: { noise: 34, air: 16, greenery: 95, pedestrian: 15, transit: 10, lighting: 92 } },
+            { id: 'pacific-south', name: 'Cənubi Sakit Okean', region: 'Beynəlxalq sular', lat: -24.0, lng: -125.0, quick: false, base: { noise: 34, air: 16, greenery: 95, pedestrian: 15, transit: 10, lighting: 92 } },
+            { id: 'indian-ocean', name: 'Hind Okeanı', region: 'Beynəlxalq sular', lat: -14.0, lng: 78.0, quick: false, base: { noise: 36, air: 20, greenery: 95, pedestrian: 15, transit: 10, lighting: 91 } },
+            { id: 'arctic-ocean', name: 'Şimal Buzlu Okeanı', region: 'Arktika', lat: 80.0, lng: 15.0, quick: false, base: { noise: 32, air: 15, greenery: 98, pedestrian: 12, transit: 10, lighting: 88 } },
+            { id: 'southern-ocean', name: 'Cənub Okeanı', region: 'Antarktika ətrafı', lat: -63.0, lng: 45.0, quick: false, base: { noise: 33, air: 15, greenery: 98, pedestrian: 12, transit: 10, lighting: 94 } },
+            { id: 'caspian-sea', name: 'Xəzər dənizi', region: 'Xəzər hövzəsi', lat: 40.1500, lng: 50.6500, quick: false, base: { noise: 37, air: 24, greenery: 92, pedestrian: 15, transit: 18, lighting: 84 } },
+            { id: 'black-sea', name: 'Qara dəniz', region: 'Qara dəniz hövzəsi', lat: 43.1500, lng: 34.5000, quick: false, base: { noise: 38, air: 26, greenery: 92, pedestrian: 15, transit: 20, lighting: 82 } },
+            { id: 'mediterranean-sea', name: 'Aralıq dənizi', region: 'Aralıq dənizi hövzəsi', lat: 35.4000, lng: 18.2000, quick: false, base: { noise: 40, air: 30, greenery: 90, pedestrian: 18, transit: 25, lighting: 78 } }
+        ];
+
+        // Custom user-reported problem markers stored separately from reference places
+        const reportedSignals = [];
+
+        // Reverse geocoding cache keyed by rounded coordinates (~1km grid)
+        const geocodeCache = new Map();
+        let activeGeocodeRequestId = 0;
+
+        const pulseMarkersLayer = L.layerGroup().addTo(map);
+        let selectedPinMarker = null;
+
+        const state = {
+            activeLayer: 'overall',
+            timeOfDay: 'rush',
+            isResolvingLocation: false,
+            selectedPoint: {
+                id: globalPlaces[0].id,
+                label: `${globalPlaces[0].name} • ${globalPlaces[0].region}`,
+                shortName: globalPlaces[0].name,
+                regionName: globalPlaces[0].region,
+                nearestArea: `${globalPlaces[0].name}, ${globalPlaces[0].region}`,
+                distanceKm: 0,
+                lat: globalPlaces[0].lat,
+                lng: globalPlaces[0].lng,
+                note: '',
+                base: { ...globalPlaces[0].base }
+            }
+        };
+
+        // --- 3. HAVERSINE DISTANCE & GLOBAL FALLBACK PLACE RESOLUTION ---
+        function normalizeLng(lng) {
+            return ((((lng + 180) % 360) + 360) % 360) - 180;
+        }
+
+        function getDistanceKm(lat1, lng1, lat2, lng2) {
+            const toRad = (v) => (v * Math.PI) / 180;
+            const R = 6371;
+            const dLat = toRad(lat2 - lat1);
+            const dLng = toRad(normalizeLng(lng2 - lng1));
+            const a =
+                Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+                Math.sin(dLng / 2) * Math.sin(dLng / 2);
+            return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        }
+
+        function findNearestFallbackPlace(lat, lng) {
+            const normLng = normalizeLng(lng);
+            let best = globalPlaces[0];
+            let bestDist = Infinity;
+
+            for (const place of globalPlaces) {
+                const d = getDistanceKm(lat, normLng, place.lat, place.lng);
+                if (d < bestDist) {
+                    bestDist = d;
+                    best = place;
+                }
+            }
+
+            const roundedDist = Math.round(bestDist);
+            let formattedName;
+            if (roundedDist <= 8) {
+                formattedName = `${best.name}, ${best.region}`;
+            } else {
+                formattedName = `${best.name} ətrafı (${best.region}, ~${roundedDist} km)`;
+            }
+
+            return {
+                place: best,
+                distKm: bestDist,
+                formattedName
+            };
+        }
+
+        function formatNominatimResult(data, fallback) {
+            if (!data) return null;
+            const addr = data.address || {};
+
+            // Detect ocean/sea or marine feature if no country/city is present
+            const locality =
+                addr.city ||
+                addr.town ||
+                addr.village ||
+                addr.municipality ||
+                addr.city_district ||
+                addr.suburb ||
+                addr.neighbourhood ||
+                addr.county ||
+                addr.state ||
+                addr.ocean ||
+                addr.sea ||
+                '';
+
+            const country = addr.country || addr.state || '';
+
+            let shortName = '';
+            let fullLabel = '';
+
+            if (locality && country && locality.toLowerCase() !== country.toLowerCase()) {
+                shortName = locality;
+                fullLabel = `${locality}, ${country}`;
+            } else if (locality) {
+                shortName = locality;
+                fullLabel = locality;
+            } else if (country) {
+                shortName = country;
+                fullLabel = country;
+            } else if (data.display_name) {
+                const parts = data.display_name.split(',').map((s) => s.trim()).filter(Boolean);
+                shortName = parts[0] || fallback.place.name;
+                fullLabel = parts.slice(0, 3).join(', ') || fallback.formattedName;
+            }
+
+            if (!shortName) return null;
+
+            return {
+                shortName,
+                fullLabel,
+                regionName: country || fallback.place.region
+            };
+        }
+
+        async function resolveLocationName(lat, lng) {
+            const normLng = normalizeLng(lng);
+            const fallback = findNearestFallbackPlace(lat, normLng);
+            const cacheKey = `${lat.toFixed(2)},${normLng.toFixed(2)}`;
+
+            if (geocodeCache.has(cacheKey)) {
+                const cached = geocodeCache.get(cacheKey);
+                return {
+                    ...cached,
+                    fallbackPlace: fallback.place,
+                    distKm: fallback.distKm
+                };
+            }
+
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), 3500);
+
+            try {
+                const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(lat.toFixed(5))}&lon=${encodeURIComponent(normLng.toFixed(5))}&zoom=10&addressdetails=1&accept-language=az,en`;
+                const response = await fetch(url, {
+                    signal: controller.signal,
+                    headers: {
+                        'Accept': 'application/json'
+                    }
+                });
+
+                clearTimeout(timeoutId);
+
+                if (!response.ok) {
+                    throw new Error('Nominatim HTTP ' + response.status);
+                }
+
+                const data = await response.json();
+                const formatted = formatNominatimResult(data, fallback);
+
+                if (formatted) {
+                    geocodeCache.set(cacheKey, formatted);
+                    return {
+                        ...formatted,
+                        fallbackPlace: fallback.place,
+                        distKm: fallback.distKm
+                    };
+                }
+            } catch (err) {
+                clearTimeout(timeoutId);
+            }
+
+            const fallbackResult = {
+                shortName: fallback.place.name,
+                fullLabel: fallback.formattedName,
+                regionName: fallback.place.region,
+                fallbackPlace: fallback.place,
+                distKm: fallback.distKm
+            };
+            geocodeCache.set(cacheKey, {
+                shortName: fallbackResult.shortName,
+                fullLabel: fallbackResult.fullLabel,
+                regionName: fallbackResult.regionName
+            });
+            return fallbackResult;
+        }
+
+        // --- 4. METRICS & LAYER COLOR CALCULATION ---
+        function computeMetrics(base) {
+            let nMod = 0, aMod = 0, lMod = 0;
+            if (state.timeOfDay === 'morning') {
+                nMod = -10; aMod = -12; lMod = -14;
+            } else if (state.timeOfDay === 'rush') {
+                nMod = 12; aMod = 24; lMod = -4;
+            } else if (state.timeOfDay === 'night') {
+                nMod = -18; aMod = -20; lMod = 26;
+            }
+
+            const noise = Math.min(110, Math.max(30, base.noise + nMod));
+            const air = Math.min(220, Math.max(15, base.air + aMod));
+            const greenery = Math.min(100, Math.max(5, base.greenery));
+            const pedestrian = Math.min(100, Math.max(10, base.pedestrian));
+            const transit = Math.min(100, Math.max(10, base.transit));
+            const lighting = Math.min(100, Math.max(3, base.lighting + lMod));
+
+            const noiseScore = Math.max(0, 100 - (noise - 35) * 1.4);
+            const airScore = Math.max(0, 100 - (air - 20) * 0.65);
+            const overall = Math.round(
+                (noiseScore + airScore + (100 - greenery) + pedestrian + transit + (100 - lighting)) / 6
+            );
+
+            return { noise, air, greenery, pedestrian, transit, lighting, overall };
+        }
+
+        function getLayerColor(layer, m) {
+            let bad = 0;
+            if (layer === 'overall') bad = 1 - m.overall / 100;
+            else if (layer === 'noise') bad = (m.noise - 40) / 55;
+            else if (layer === 'air') bad = (m.air - 25) / 130;
+            else if (layer === 'greenery') bad = m.greenery / 100;
+            else if (layer === 'pedestrian') bad = 1 - m.pedestrian / 100;
+            else if (layer === 'transit') bad = 1 - m.transit / 100;
+            else if (layer === 'lighting') bad = m.lighting / 80;
+
+            bad = Math.min(1, Math.max(0, bad));
+            if (bad < 0.35) return '#10b981';
+            if (bad < 0.65) return '#f59e0b';
+            return '#f43f5e';
+        }
+
+        function showStatusMessage(msg) {
+            const box = document.getElementById('inlineStatus');
+            box.textContent = msg;
+            box.classList.remove('hidden');
+            clearTimeout(window.__statusTimer);
+            window.__statusTimer = setTimeout(() => {
+                box.classList.add('hidden');
+            }, 3600);
+        }
+
+        // --- 5. CUSTOM PIN MARKER AT SELECTED / CLICKED COORDINATES ---
+        function updateSelectedPin() {
+            const { lat, lng, shortName } = state.selectedPoint;
+            if (selectedPinMarker) {
+                map.removeLayer(selectedPinMarker);
+            }
+
+            const pinIcon = L.divIcon({
+                className: 'selected-point-pin-icon',
+                iconSize: [190, 56],
+                iconAnchor: [95, 48],
+                html: `
+                    <div class="selected-pin-wrapper">
+                        <div class="selected-pin-badge">📍 ${shortName}</div>
+                        <div class="selected-pin-head"></div>
+                        <div class="selected-pin-tail"></div>
+                    </div>
+                `
+            });
+
+            selectedPinMarker = L.marker([lat, lng], {
+                icon: pinIcon,
+                zIndexOffset: 900
+            }).addTo(map);
+
+            selectedPinMarker.bindPopup(
+                `<div style="font-family: Inter, sans-serif; font-size: 12px; color: #0f172a;">
+                    <strong>${state.selectedPoint.label}</strong><br/>
+                    <span>${lat.toFixed(4)}° N, ${normalizeLng(lng).toFixed(4)}° E</span>
+                </div>`
+            );
+        }
+
+        // --- 6. PULSING MARKERS FOR QUICK ZONES & REPORTED SIGNALS ---
+        function renderPulseMarkers() {
+            pulseMarkersLayer.clearLayers();
+            const speed = state.timeOfDay === 'rush' ? '1.35s' : state.timeOfDay === 'night' ? '2.9s' : '2.1s';
+
+            const allNodes = [
+                ...globalPlaces.filter((a) => a.quick),
+                ...reportedSignals
+            ];
+
+            allNodes.forEach((node) => {
+                const m = computeMetrics(node.base);
+                const color = getLayerColor(state.activeLayer, m);
+                const size = node.isReport ? 17 : 15;
+
+                const icon = L.divIcon({
+                    className: 'zone-pulse-icon',
+                    iconSize: [size * 2.2, size * 2.2],
+                    iconAnchor: [size * 1.1, size * 1.1],
+                    html: `
+                        <div class="pulse-marker-wrap" style="width:${size * 2.2}px; height:${size * 2.2}px; --glow-color:${color}; --pulse-speed:${speed};">
+                            <div class="pulse-ring" style="width:${size * 1.5}px; height:${size * 1.5}px; background:${color};"></div>
+                            <div class="pulse-core" style="width:${size}px; height:${size}px; background:${color};"></div>
+                        </div>
+                    `
+                });
+
+                const marker = L.marker([node.lat, node.lng], { icon }).addTo(pulseMarkersLayer);
+                marker.on('click', (e) => {
+                    L.DomEvent.stopPropagation(e);
+                    selectPresetPlace(node);
+                });
+            });
+        }
+
+        function selectPresetPlace(place) {
+            state.isResolvingLocation = false;
+            state.selectedPoint = {
+                id: place.id,
+                label: place.isReport ? `${place.name} • Bildiriş` : `${place.name}, ${place.region}`,
+                shortName: place.name,
+                regionName: place.region,
+                nearestArea: `${place.name}, ${place.region}`,
+                distanceKm: 0,
+                lat: place.lat,
+                lng: place.lng,
+                note: place.note || '',
+                base: { ...place.base }
+            };
+
+            renderQuickZoneButtons();
+            updateSelectedPin();
+            renderAnalysisPanel();
+        }
+
+        // --- 7. QUICK GLOBAL PRESET BUTTONS ---
+        function renderQuickZoneButtons() {
+            const bar = document.getElementById('quickZonesBar');
+            const quickPlaces = globalPlaces.filter((a) => a.quick);
+
+            bar.innerHTML = quickPlaces.map((a) => {
+                const isSelected =
+                    Math.abs(state.selectedPoint.lat - a.lat) < 0.01 &&
+                    Math.abs(normalizeLng(state.selectedPoint.lng) - normalizeLng(a.lng)) < 0.01;
+                return `
+                    <button type="button" data-zone-id="${a.id}" class="quick-zone-btn shrink-0 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all border ${
+                        isSelected
+                            ? 'bg-cyan-500/20 text-cyan-200 border-cyan-400/60'
+                            : 'bg-slate-900/80 text-slate-300 hover:text-white border-slate-800'
+                    }">
+                        ${a.name}
+                    </button>
+                `;
+            }).join('');
+
+            bar.querySelectorAll('.quick-zone-btn').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    const found = globalPlaces.find((a) => a.id === btn.dataset.zoneId);
+                    if (found) {
+                        selectPresetPlace(found);
+                        map.panTo([found.lat, found.lng], { animate: true });
+                    }
+                });
+            });
+        }
+
+        // --- 8. ANALYTICS PANEL RENDERING ---
+        function renderAnalysisPanel() {
+            const pt = state.selectedPoint;
+            const m = computeMetrics(pt.base);
+            const normLng = normalizeLng(pt.lng);
+            const coordsText = `${pt.lat.toFixed(4)}° N, ${normLng.toFixed(4)}° E`;
+
+            document.getElementById('activePinTitle').textContent = state.isResolvingLocation
+                ? `${pt.shortName} (məkan təyin edilir...)`
+                : pt.label;
+            document.getElementById('activePinCoords').textContent = coordsText;
+            document.getElementById('panelTitle').textContent = pt.shortName;
+            document.getElementById('panelSubtitle').textContent = `Məkan: ${pt.nearestArea}`;
+            document.getElementById('panelCoords').textContent = coordsText;
+            document.getElementById('formTargetText').textContent = `${pt.label} (${coordsText})`;
+
+            const badge = document.getElementById('panelScoreBadge');
+            badge.textContent = `${m.overall} / 100`;
+            if (m.overall >= 72) {
+                badge.className = 'px-3 py-1.5 rounded-2xl text-xs font-extrabold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 shrink-0';
+            } else if (m.overall >= 50) {
+                badge.className = 'px-3 py-1.5 rounded-2xl text-xs font-extrabold bg-amber-500/20 text-amber-300 border border-amber-500/40 shrink-0';
+            } else {
+                badge.className = 'px-3 py-1.5 rounded-2xl text-xs font-extrabold bg-rose-500/20 text-rose-300 border border-rose-500/40 shrink-0';
+            }
+
+            const items = [
+                { label: 'Səs-küy səviyyəsi', val: `${m.noise} dB`, pct: Math.min(100, m.noise), color: getLayerColor('noise', m) },
+                { label: 'Hava çirklənməsi', val: `${m.air} AQI`, pct: Math.min(100, (m.air / 160) * 100), color: getLayerColor('air', m) },
+                { label: 'Yaşıllıq çatışmazlığı', val: `${m.greenery}%`, pct: m.greenery, color: getLayerColor('greenery', m) },
+                { label: 'Piyada təhlükəsizliyi', val: `${m.pedestrian}/100`, pct: m.pedestrian, color: getLayerColor('pedestrian', m) },
+                { label: 'İctimai nəqliyyata əlçatanlıq', val: `${m.transit}/100`, pct: m.transit, color: getLayerColor('transit', m) },
+                { label: 'İşıqlandırılmayan ərazilər', val: `${m.lighting}%`, pct: m.lighting, color: getLayerColor('lighting', m) }
+            ];
+
+            document.getElementById('metricsList').innerHTML = items.map((i) => `
+                <div>
+                    <div class="flex justify-between text-xs mb-1">
+                        <span class="text-slate-300 font-medium">${i.label}</span>
+                        <span class="font-mono font-bold text-white">${i.val}</span>
+                    </div>
+                    <div class="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                        <div class="h-full rounded-full transition-all duration-300" style="width:${i.pct}%; background:${i.color};"></div>
+                    </div>
+                </div>
+            `).join('');
+
+            let advice = '';
+            if (m.overall >= 72) {
+                advice = `✅ ${pt.nearestArea} nöqtəsində şəhər və mühit nəbzi balanslıdır. Piyada hərəkəti və hava göstəriciləri əlverişli səviyyədədir.`;
+            } else if (m.noise > 75 || m.air > 100) {
+                advice = `⚠️ ${pt.nearestArea} ərazisində hərəkət və mühit yükünə bağlı səs-küy və ya hava çirklənməsi yüksəkdir. Yaşıllıq zolaqlarının genişləndirilməsi faydalıdır.`;
+            } else if (m.lighting > 45) {
+                advice = `💡 ${pt.nearestArea} üzrə işıqlandırılmayan ərazi göstəricisi yüksəkdir. Gecə və açıq/az məskunlaşmalı sahələrdə işıqlandırma məhduddur.`;
+            } else {
+                advice = `📊 ${pt.nearestArea} nöqtəsində orta nəbz göstəriciləri izlənir. İctimai nəqliyyat əlçatanlığı və piyada təhlükəsizliyi nəzarətdə saxlanılır.`;
+            }
+
+            if (pt.note) {
+                advice += ` Qeyd: "${pt.note}".`;
+            }
+
+            document.getElementById('insightBox').textContent = advice;
+        }
+
+        // --- 9. MAP CLICK HANDLER (ANYWHERE ON EARTH WITH REVERSE GEOCODING + FALLBACK) ---
+        map.on('click', async (e) => {
+            const lat = Math.max(-85, Math.min(85, e.latlng.lat));
+            const normLng = normalizeLng(e.latlng.lng);
+            const fallback = findNearestFallbackPlace(lat, normLng);
+            const seed = Math.abs(Math.sin(lat * 137.5 + normLng * 293.1));
+
+            const blend = 0.7;
+            const base = {
+                noise: Math.round(fallback.place.base.noise * blend + (42 + seed * 40) * (1 - blend)),
+                air: Math.round(fallback.place.base.air * blend + (30 + seed * 85) * (1 - blend)),
+                greenery: Math.round(fallback.place.base.greenery * blend + (20 + seed * 60) * (1 - blend)),
+                pedestrian: Math.round(fallback.place.base.pedestrian * blend + (45 + (1 - seed) * 45) * (1 - blend)),
+                transit: Math.round(fallback.place.base.transit * blend + (40 + (1 - seed) * 48) * (1 - blend)),
+                lighting: Math.round(fallback.place.base.lighting * blend + (12 + seed * 40) * (1 - blend))
+            };
+
+            const requestId = ++activeGeocodeRequestId;
+            state.isResolvingLocation = true;
+
+            state.selectedPoint = {
+                id: 'world-' + Date.now(),
+                label: fallback.formattedName,
+                shortName: fallback.place.name,
+                regionName: fallback.place.region,
+                nearestArea: fallback.formattedName,
+                distanceKm: fallback.distKm,
+                lat,
+                lng: normLng,
+                note: '',
+                base
+            };
+
+            renderQuickZoneButtons();
+            updateSelectedPin();
+            renderAnalysisPanel();
+
+            const resolved = await resolveLocationName(lat, normLng);
+            if (requestId !== activeGeocodeRequestId) return;
+
+            state.isResolvingLocation = false;
+            state.selectedPoint.shortName = resolved.shortName;
+            state.selectedPoint.label = resolved.fullLabel;
+            state.selectedPoint.nearestArea = resolved.fullLabel;
+            state.selectedPoint.regionName = resolved.regionName;
+
+            updateSelectedPin();
+            renderAnalysisPanel();
+            showStatusMessage(`Pin seçildi: ${resolved.fullLabel}`);
+        });
+
+        // --- 10. CONTROLS, LAYER SWITCHER, TIME SIMULATOR & PROBLEM REPORTING ---
+        document.getElementById('centerOnPinBtn').addEventListener('click', () => {
+            map.setView([state.selectedPoint.lat, state.selectedPoint.lng], Math.max(map.getZoom(), 11), {
+                animate: true
+            });
+            if (selectedPinMarker) {
+                selectedPinMarker.openPopup();
+            }
+        });
+
+        document.querySelectorAll('.layer-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.layer-btn').forEach((b) => {
+                    b.classList.remove('active', 'border-cyan-400/60', 'bg-cyan-500/20', 'text-cyan-200');
+                    b.classList.add('text-slate-300');
+                });
+                btn.classList.add('active', 'border-cyan-400/60', 'bg-cyan-500/20', 'text-cyan-200');
+                btn.classList.remove('text-slate-300');
+
+                state.activeLayer = btn.dataset.layer;
+                renderPulseMarkers();
+            });
+        });
+
+        document.querySelectorAll('.time-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.time-btn').forEach((b) => {
+                    b.classList.remove('active', 'bg-amber-500/20', 'text-amber-300', 'border', 'border-amber-500/40');
+                    b.classList.add('text-slate-300');
+                });
+                btn.classList.add('active', 'bg-amber-500/20', 'text-amber-300', 'border', 'border-amber-500/40');
+                btn.classList.remove('text-slate-300');
+
+                state.timeOfDay = btn.dataset.time;
+                renderPulseMarkers();
+                renderAnalysisPanel();
+            });
+        });
+
+        const reportSection = document.getElementById('reportSection');
+        document.getElementById('reportBtn').addEventListener('click', () => {
+            reportSection.classList.remove('hidden');
+            reportSection.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        });
+
+        document.getElementById('closeReportFormBtn').addEventListener('click', () => {
+            reportSection.classList.add('hidden');
+        });
+
+        document.getElementById('submitReportBtn').addEventListener('click', () => {
+            const type = document.getElementById('reportCategory').value;
+            const note = document.getElementById('reportNote').value.trim();
+            const pt = state.selectedPoint;
+
+            const updatedBase = { ...pt.base };
+            if (type === 'noise') updatedBase.noise = Math.min(110, updatedBase.noise + 14);
+            if (type === 'air') updatedBase.air = Math.min(220, updatedBase.air + 26);
+            if (type === 'greenery') updatedBase.greenery = Math.min(100, updatedBase.greenery + 18);
+            if (type === 'pedestrian') updatedBase.pedestrian = Math.max(10, updatedBase.pedestrian - 18);
+            if (type === 'transit') updatedBase.transit = Math.max(10, updatedBase.transit - 18);
+            if (type === 'lighting') updatedBase.lighting = Math.min(100, updatedBase.lighting + 22);
+
+            const signalNode = {
+                id: 'alert-' + Date.now(),
+                name: pt.shortName,
+                region: pt.regionName,
+                lat: pt.lat,
+                lng: pt.lng,
+                isReport: true,
+                note: note || 'Yeni görünməyən problem siqnalı',
+                base: updatedBase
+            };
+
+            reportedSignals.push(signalNode);
+            state.selectedPoint = {
+                id: signalNode.id,
+                label: `${pt.nearestArea} • Bildiriş`,
+                shortName: pt.shortName,
+                regionName: pt.regionName,
+                nearestArea: pt.nearestArea,
+                distanceKm: pt.distanceKm,
+                lat: signalNode.lat,
+                lng: signalNode.lng,
+                note: signalNode.note,
+                base: { ...updatedBase }
+            };
+
+            document.getElementById('reportNote').value = '';
+            reportSection.classList.add('hidden');
+
+            renderQuickZoneButtons();
+            renderPulseMarkers();
+            updateSelectedPin();
+            renderAnalysisPanel();
+            showStatusMessage(`Yeni problem siqnalı ${pt.nearestArea} nöqtəsində əlavə edildi.`);
+        });
+
+        // --- 11. INITIAL BOOT ---
+        window.addEventListener('DOMContentLoaded', () => {
+            renderQuickZoneButtons();
+            renderPulseMarkers();
+            updateSelectedPin();
+            renderAnalysisPanel();
+            setTimeout(() => map.invalidateSize(), 200);
+        });
+    </script>
+</body>
+</html>
